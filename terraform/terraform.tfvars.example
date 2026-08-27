@@ -1,8 +1,21 @@
-resource_group_name = "rg-acmebot-test"
-location            = "westeurope"
 environment         = "prod"
+location            = "westeurope"
+existing_vnet_name  = "vnet-hub"
+existing_vnet_rg    = "rg-network"
 acme_contact_email  = "admin@yourcompany.com"
 dns_zone_id         = "/subscriptions/.../resourceGroups/rg-network/providers/Microsoft.Network/dnszones/yourdomain.com"
+
+integration_subnet_cidr = ["10.0.1.0/27"]
+endpoints_subnet_cidr   = ["10.0.2.0/27"]
+
+private_dns_zone_ids = {
+  blob  = "/subscriptions/.../resourceGroups/rg-network/providers/Microsoft.Network/privateDnsZones/privatelink.blob.core.windows.net"
+  queue = "/subscriptions/.../resourceGroups/rg-network/providers/Microsoft.Network/privateDnsZones/privatelink.queue.core.windows.net"
+  table = "/subscriptions/.../resourceGroups/rg-network/providers/Microsoft.Network/privateDnsZones/privatelink.table.core.windows.net"
+  file  = "/subscriptions/.../resourceGroups/rg-network/providers/Microsoft.Network/privateDnsZones/privatelink.file.core.windows.net"
+  vault = "/subscriptions/.../resourceGroups/rg-network/providers/Microsoft.Network/privateDnsZones/privatelink.vaultcore.azure.net"
+  sites = "/subscriptions/.../resourceGroups/rg-network/providers/Microsoft.Network/privateDnsZones/privatelink.azurewebsites.net"
+}
 
 tags = {
   ManagedBy = "Terraform"

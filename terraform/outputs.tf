@@ -13,7 +13,12 @@ output "key_vault_name" {
   value       = azurerm_key_vault.acmebot_kv.name
 }
 
+output "key_vault_uri" {
+  description = "The URI of the Key Vault."
+  value       = azurerm_key_vault.acmebot_kv.vault_uri
+}
+
 output "instruction" {
   description = "Next steps for the user."
-  value       = "Deployment successful! Please visit the dashboard URL above and ensure you have enabled App Service Authentication as described in the README."
+  value       = "Deployment successful! Due to the VNet isolation, access the dashboard from within your VNet (VPN/Bastion/peered network), not the public internet."
 }
