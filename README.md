@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/dwoitzik/azure-acme-cert-automation/actions/workflows/tf-linter.yml/badge.svg)](https://github.com/dwoitzik/azure-acme-cert-automation/actions/workflows/tf-linter.yml)
 
+> **Status: v0.1.0 — pre-1.0.** CI runs `terraform fmt`, `validate`, and `tflint` on every push, but this has never been through `terraform plan`/`apply` against a real Azure subscription. That proves syntax, not that it works. Reaching 1.0 needs a real plan-and-apply pass, which needs the operator (an Azure subscription, credentials, and someone watching the apply).
+
 An automated, serverless Infrastructure-as-Code (IaC) deployment to manage Let's Encrypt certificates natively in Azure Key Vault.
 
 This repository contains the Terraform automation required to deploy a fully functional, zero-maintenance certificate bot.
