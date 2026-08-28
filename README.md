@@ -1,6 +1,6 @@
 # 🔒 Azure ACME Certificate Automation
 
-[![CI](https://github.com/dwoitzik/azure-acme-cert-automation/actions/workflows/tf-linter.yml/badge.svg)](https://github.com/dwoitzik/azure-acme-cert-automation/actions/workflows/tf-linter.yml)
+[![CI](https://github.com/dwoitzik/terraform-azurerm-acme-cert/actions/workflows/tf-linter.yml/badge.svg)](https://github.com/dwoitzik/terraform-azurerm-acme-cert/actions/workflows/tf-linter.yml)
 
 > **Status: v0.1.0 — pre-1.0.** CI runs `terraform fmt`, `validate`, and `tflint` on every push, but this has never been through `terraform plan`/`apply` against a real Azure subscription. That proves syntax, not that it works. Reaching 1.0 needs a real plan-and-apply pass, which needs the operator (an Azure subscription, credentials, and someone watching the apply).
 
@@ -45,8 +45,8 @@ While Polymind provides the core C# application that interacts with the Let's En
 
 **1. Clone the repository and navigate to the terraform directory**
 ```bash
-git clone https://github.com/dwoitzik/azure-acme-cert-automation.git
-cd azure-acme-cert-automation/terraform
+git clone https://github.com/dwoitzik/terraform-azurerm-acme-cert.git
+cd terraform-azurerm-acme-cert/terraform
 ```
 **2. Configure your variables**
 ```bash
