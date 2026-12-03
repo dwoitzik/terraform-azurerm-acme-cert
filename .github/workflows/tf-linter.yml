@@ -10,9 +10,6 @@ jobs:
   terraform-checks:
     name: "Terraform Quality & Security"
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: terraform
 
     steps:
       - name: Checkout Repository
@@ -24,22 +21,33 @@ jobs:
       - name: Terraform Format Check
         run: terraform fmt -check -recursive
 
-      - name: Terraform Init
+      - name: Terraform Init (module)
         run: terraform init -backend=false
 
-      - name: Terraform Validate
+      - name: Terraform Validate (module)
+        run: terraform validate -no-color
+
+      - name: Terraform Init (examples/basic)
+        working-directory: examples/basic
+        run: terraform init -backend=false
+
+      - name: Terraform Validate (examples/basic)
+        working-directory: examples/basic
         run: terraform validate -no-color
 
       - name: Setup TFLint
         uses: terraform-linters/setup-tflint@v4
 
-      - name: TFLint
+      - name: TFLint (module)
         run: tflint --chdir=.
+
+      - name: TFLint (examples/basic)
+        run: tflint --chdir=examples/basic
 
       - name: Checkov Security Scan
         uses: bridgecrewio/checkov-action@v12
         with:
-          directory: terraform
+          directory: .
           framework: terraform
           quiet: true
           hard_fail_on: HIGH,CRITICAL
