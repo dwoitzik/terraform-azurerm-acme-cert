@@ -90,19 +90,19 @@ Once deployed, visit the Function App URL provided in the Terraform outputs to a
 
 ## What's Included
 
-| Feature | Included |
-|---|---|
-| Automated Let's Encrypt via Acmebot | ✅ |
-| Entra ID App Registration (Terraform-managed) | ✅ |
-| System-Assigned Managed Identity | ✅ |
-| RBAC Zero-Trust (DNS + Key Vault) | ✅ |
-| Dedicated App Service Plan (P1v3, zone-balanced, always-on) | ✅ |
-| VNet Integration | ✅ |
-| Private Endpoints (Storage, Key Vault, Function) | ✅ |
-| Default-Deny Firewall Rules | ✅ |
-| No Public Network Access | ✅ |
-| HTTP/2 + FTPS Disabled + SCM Restricted | ✅ |
-| Private DNS Zone VNet Links | ✅ |
+| Feature                                                     | Included |
+| ----------------------------------------------------------- | -------- |
+| Automated Let's Encrypt via Acmebot                         | ✅       |
+| Entra ID App Registration (Terraform-managed)               | ✅       |
+| System-Assigned Managed Identity                            | ✅       |
+| RBAC Zero-Trust (DNS + Key Vault)                           | ✅       |
+| Dedicated App Service Plan (P1v3, zone-balanced, always-on) | ✅       |
+| VNet Integration                                            | ✅       |
+| Private Endpoints (Storage, Key Vault, Function)            | ✅       |
+| Default-Deny Firewall Rules                                 | ✅       |
+| No Public Network Access                                    | ✅       |
+| HTTP/2 + FTPS Disabled + SCM Restricted                     | ✅       |
+| Private DNS Zone VNet Links                                 | ✅       |
 
 Built for corporate environments targeting compliance frameworks like ISO 27001, KRITIS, and NIS2, with the hardening built in by default rather than added later.
 
