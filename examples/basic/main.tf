@@ -28,6 +28,9 @@ module "acme_cert" {
   integration_subnet_cidr = ["10.0.1.0/27"]
   endpoints_subnet_cidr   = ["10.0.2.0/27"]
 
+  # The module default is 2099-01-01. Pick a date you will rotate on.
+  client_secret_end_date = "2027-12-31T00:00:00Z"
+
   private_dns_zone_ids = {
     blob  = "${local.private_zone}/privatelink.blob.core.windows.net"
     queue = "${local.private_zone}/privatelink.queue.core.windows.net"
