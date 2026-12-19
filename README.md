@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE.txt)
 [![CI](https://github.com/dwoitzik/terraform-azurerm-acme-cert/actions/workflows/tf-linter.yml/badge.svg)](https://github.com/dwoitzik/terraform-azurerm-acme-cert/actions/workflows/tf-linter.yml)
 
-> **Status: pre-1.0.** CI runs `terraform fmt`, `validate`, and `tflint` on every push, but this has never been through `terraform plan`/`apply` against a real Azure subscription. That proves syntax, not that it works. Reaching 1.0 needs a real plan-and-apply pass, which needs the operator (an Azure subscription, credentials, and someone watching the apply).
+> **Status: pre-1.0.** CI runs `terraform fmt`, `validate`, `tflint` and Checkov on every push, but this has never been through `terraform plan`/`apply` against a real Azure subscription. That proves syntax, not that it works. Reaching 1.0 needs a real plan-and-apply pass, which needs the operator (an Azure subscription, credentials, and someone watching the apply).
 
 An automated, serverless Infrastructure-as-Code (IaC) deployment to manage Let's Encrypt certificates natively in Azure Key Vault.
 
@@ -17,11 +17,14 @@ Managing SSL/TLS certificates manually is a security risk and an operational bur
 **Core Features:**
 * **Fully Automated:** Automatic issuance and renewal of Let's Encrypt certificates.
 * **Native Integration:** Certificates are directly pushed and stored securely in Azure Key Vault.
-* **Zero-Trust Identity:** Uses System-Assigned Managed Identities for Key Vault and DNS Zone access. No hardcoded credentials.
-* **VNet-Isolated:** Function App, Storage, and Key Vault all sit behind Private Endpoints on a dedicated integration subnet. No public network access anywhere in the data path.
+* **Managed Identity for Key Vault and DNS:** The Function App reaches the Key Vault and the DNS zone with its System-Assigned Managed Identity and two scoped role assignments. Two static credentials remain, see [Static credentials](#static-credentials).
+* **VNet-Isolated:** Function App, Storage, and Key Vault all sit behind Private Endpoints on a dedicated integration subnet. Public network access is disabled on all three.
 * **Default-Deny Firewall Rules:** Storage and Key Vault network ACLs deny by default, scoped open only to the integration subnet.
 * **Hardened App Service Plan:** `always_on`, `vnet_route_all_enabled`, FTPS disabled, HTTP/2, and a `Deny`-default IP restriction policy on the Function App.
 * **Dedicated SKU:** Runs on `P1v3` with zone balancing by default (tunable via `app_service_sku`/`app_service_worker_count`), not the single-instance Consumption plan.
+
+* **Pinned application package:** The Function App runs a versioned upstream package (`acmebot_package_url`), not `latest.zip`.
+* **Logging (opt-in):** Set `log_analytics_workspace_id` to send Key Vault audit events and Function App logs to a workspace.
 
 ## Write-up
 
@@ -32,7 +35,7 @@ Read the full technical breakdown of the hardening architecture, including step-
 ---
 
 ## The Engine: Powered by Acmebot
-The underlying application logic of this deployment is powered by the excellent open-source [Acmebot](https://github.com/shibayan/keyvault-acmebot) engine by Polymind.
+The underlying application logic of this deployment is powered by the open-source [Acmebot](https://github.com/polymind-inc/acmebot) engine by Polymind.
 
 While Polymind provides the core C# application that interacts with the Let's Encrypt API, this repository provides the **Terraform Infrastructure wrapper** to securely deploy, configure, and maintain the surrounding Azure ecosystem (Storage, Key Vault, IAM, and App Service Plans).
 
@@ -59,7 +62,7 @@ provider "azuread" {}
 
 module "acme_cert" {
   source  = "dwoitzik/acme-cert/azurerm"
-  version = "~> 0.2"
+  version = "~> 0.3"
 
   environment        = "prod"
   location           = "westeurope"
@@ -88,6 +91,27 @@ Then `terraform init`, `terraform plan` to review the resources, and `terraform 
 
 Once deployed, visit the Function App URL provided in the Terraform outputs to access the Acmebot Dashboard and configure your first certificate. Since the Function App has no public network access, you'll need to be on the VNet (VPN/Bastion/peered network) to reach it.
 
+## Static credentials
+
+Earlier versions of this README said "no hardcoded credentials". That was wrong for this module. Nothing is hardcoded in the code, but two long-lived secrets exist and both end up in the Terraform state:
+
+* **Client secret of the app registration.** The Function App's Entra ID login needs a client secret. The module creates it with `azuread_application_password` and stores it in the app setting `MICROSOFT_PROVIDER_AUTHENTICATION_SECRET`. The default expiry is `2099-01-01`, unchanged from 0.2.x so that upgrading does not replace the secret. Set `client_secret_end_date` to a date you will rotate on, for example one year out. Changing the value replaces the secret on the next apply.
+* **Storage account key.** The Function App is bound to its storage account with the account's primary access key (`storage_account_access_key`). The storage account is reachable only through private endpoints and the integration subnet, but the key itself is static.
+
+Anyone who can read the state can read both values. Treat access to the state backend like access to the Key Vault.
+
+## Application package
+
+The Function App does not contain code from this repository. It runs the upstream [Acmebot](https://github.com/polymind-inc/acmebot) zip from the URL in `acmebot_package_url` (`WEBSITE_RUN_FROM_PACKAGE`).
+
+* Up to 0.2.x the URL was `.../v4/latest.zip`, a file upstream can replace at any time. From 0.3.0 the default is `.../v4/4.3.1.zip`. On 2026-12-19 both files had the same `Content-MD5` (`r5i4Cppd6sAP0sM6YvxPNQ==`), so the change pins the version that was already running.
+* App Service downloads the package from that URL and does not verify a checksum. A versioned URL on someone else's storage account is still someone else's file. If you need control over the artifact, download the zip, check it, upload it to a storage account of your own and set `acmebot_package_url` to that location.
+* Upstream has moved on to Acmebot v5, published as GitHub release assets with a SHA-256 digest. v5 needs different app settings and upstream describes a migration from v4. This module still deploys v4; moving it to v5 is open.
+
+## Logging
+
+By default the module creates no diagnostic settings. With `log_analytics_workspace_id` set, it sends the Key Vault `AuditEvent` log and the Function App's `FunctionAppLogs` (plus metrics for both) to that workspace. The module does not create the workspace or any alerts.
+
 ## What's Included
 
 | Feature                                                     | Included |
@@ -95,7 +119,7 @@ Once deployed, visit the Function App URL provided in the Terraform outputs to a
 | Automated Let's Encrypt via Acmebot                         | ✅       |
 | Entra ID App Registration (Terraform-managed)               | ✅       |
 | System-Assigned Managed Identity                            | ✅       |
-| RBAC Zero-Trust (DNS + Key Vault)                           | ✅       |
+| Scoped RBAC role assignments (DNS + Key Vault)              | ✅       |
 | Dedicated App Service Plan (P1v3, zone-balanced, always-on) | ✅       |
 | VNet Integration                                            | ✅       |
 | Private Endpoints (Storage, Key Vault, Function)            | ✅       |
@@ -103,8 +127,16 @@ Once deployed, visit the Function App URL provided in the Terraform outputs to a
 | No Public Network Access                                    | ✅       |
 | HTTP/2 + FTPS Disabled + SCM Restricted                     | ✅       |
 | Private DNS Zone VNet Links                                 | ✅       |
+| Diagnostic settings (Key Vault, Function App)               | opt-in   |
+| Secret-free authentication                                  | ❌       |
 
-Built for corporate environments targeting compliance frameworks like ISO 27001, KRITIS, and NIS2, with the hardening built in by default rather than added later.
+The hardening above is on by default. The module has not been through an audit, and it does not make a deployment compliant with ISO 27001, the BSIG or NIS2 on its own.
+
+## Upgrading from 0.2.x
+
+0.3.0 changes one default: `WEBSITE_RUN_FROM_PACKAGE` now points at `v4/4.3.1.zip` instead of `v4/latest.zip`. `terraform plan` shows an in-place update of the Function App's app settings, which restarts the app. The package content was identical on the release date. To keep the old behaviour, set `acmebot_package_url = "https://stacmebotprod.blob.core.windows.net/keyvault-acmebot/v4/latest.zip"`.
+
+The new inputs `client_secret_end_date` and `log_analytics_workspace_id` default to the previous behaviour.
 
 ## Upgrading from 0.1.x
 
@@ -148,6 +180,8 @@ No modules.
 | [azuread_application_password.acmebot](https://registry.terraform.io/providers/hashicorp/azuread/latest/docs/resources/application_password) | resource |
 | [azuread_service_principal.acmebot](https://registry.terraform.io/providers/hashicorp/azuread/latest/docs/resources/service_principal) | resource |
 | [azurerm_key_vault.acmebot_kv](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/key_vault) | resource |
+| [azurerm_monitor_diagnostic_setting.func](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/monitor_diagnostic_setting) | resource |
+| [azurerm_monitor_diagnostic_setting.kv](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/monitor_diagnostic_setting) | resource |
 | [azurerm_network_security_group.acmebot_endpoints_nsg](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/network_security_group) | resource |
 | [azurerm_private_dns_zone_virtual_network_link.links](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/private_dns_zone_virtual_network_link) | resource |
 | [azurerm_private_endpoint.func_pe](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/private_endpoint) | resource |
@@ -175,12 +209,15 @@ No modules.
 | <a name="input_existing_vnet_name"></a> [existing\_vnet\_name](#input\_existing\_vnet\_name) | Name of the existing Virtual Network the Function App integrates with. | `string` | n/a | yes |
 | <a name="input_existing_vnet_rg"></a> [existing\_vnet\_rg](#input\_existing\_vnet\_rg) | Resource Group of the existing Virtual Network. | `string` | n/a | yes |
 | <a name="input_private_dns_zone_ids"></a> [private\_dns\_zone\_ids](#input\_private\_dns\_zone\_ids) | Map of Private DNS Zone resource IDs for Private Endpoint integration. Keys required: blob, table, queue, file, vault, sites. | `map(string)` | n/a | yes |
+| <a name="input_acmebot_package_url"></a> [acmebot\_package\_url](#input\_acmebot\_package\_url) | URL of the Acmebot zip package the Function App runs from (WEBSITE\_RUN\_FROM\_PACKAGE). The default pins upstream v4 release 4.3.1 instead of the moving v4/latest.zip. App Service does not verify a checksum; point this at a copy in your own storage account if you need control over the artifact. | `string` | `"https://stacmebotprod.blob.core.windows.net/keyvault-acmebot/v4/4.3.1.zip"` | no |
 | <a name="input_app_service_sku"></a> [app\_service\_sku](#input\_app\_service\_sku) | App Service Plan SKU. P1v3 or higher recommended for production (B1 is not production-grade per CKV\_AZURE\_211). | `string` | `"P1v3"` | no |
 | <a name="input_app_service_worker_count"></a> [app\_service\_worker\_count](#input\_app\_service\_worker\_count) | Number of App Service Plan workers. Minimum 3 recommended for production SLA (CKV\_AZURE\_212). | `number` | `3` | no |
+| <a name="input_client_secret_end_date"></a> [client\_secret\_end\_date](#input\_client\_secret\_end\_date) | Expiry (RFC 3339) of the client secret used for the Function App's Entra ID login. The default is unchanged from 0.2.x and is effectively never. Set a date you will actually rotate on; changing the value replaces the secret. | `string` | `"2099-01-01T00:00:00Z"` | no |
 | <a name="input_endpoints_subnet_cidr"></a> [endpoints\_subnet\_cidr](#input\_endpoints\_subnet\_cidr) | Address prefix for the Private Endpoints subnet. Must not overlap other subnets in the existing VNet. | `list(string)` | <pre>[<br/>  "10.0.2.0/27"<br/>]</pre> | no |
 | <a name="input_environment"></a> [environment](#input\_environment) | Environment identifier (e.g., dev, test, prod). | `string` | `"prod"` | no |
 | <a name="input_integration_subnet_cidr"></a> [integration\_subnet\_cidr](#input\_integration\_subnet\_cidr) | Address prefix for the App Service VNet-integration subnet. Must not overlap other subnets in the existing VNet. | `list(string)` | <pre>[<br/>  "10.0.1.0/27"<br/>]</pre> | no |
 | <a name="input_location"></a> [location](#input\_location) | The Azure region to deploy the resources (e.g., 'westeurope', 'eastus'). | `string` | `"westeurope"` | no |
+| <a name="input_log_analytics_workspace_id"></a> [log\_analytics\_workspace\_id](#input\_log\_analytics\_workspace\_id) | Resource ID of a Log Analytics workspace. When set, the module sends Key Vault audit events and Function App logs to it. Default null: no diagnostic settings. | `string` | `null` | no |
 | <a name="input_tags"></a> [tags](#input\_tags) | A mapping of extra tags to assign to the resources. | `map(string)` | `{}` | no |
 | <a name="input_zone_balancing_enabled"></a> [zone\_balancing\_enabled](#input\_zone\_balancing\_enabled) | Enable zone balancing for the App Service Plan. Requires a region with availability zones and worker\_count divisible by 3. | `bool` | `true` | no |
 

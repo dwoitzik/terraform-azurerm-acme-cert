@@ -43,9 +43,13 @@ resource "azuread_service_principal" "acmebot" {
   client_id = azuread_application.acmebot.client_id
 }
 
+# Client secret for the Function App's Entra ID login (Easy Auth). This is a
+# static credential: its value is stored in the Terraform state and in the
+# app setting MICROSOFT_PROVIDER_AUTHENTICATION_SECRET. Shorten its lifetime
+# with var.client_secret_end_date and rotate it by changing that value.
 resource "azuread_application_password" "acmebot" {
   application_id = azuread_application.acmebot.id
-  end_date       = "2099-01-01T00:00:00Z"
+  end_date       = var.client_secret_end_date
 }
 
 ## ===========================================================
@@ -266,13 +270,17 @@ resource "azurerm_windows_function_app" "acmebot" {
     }
   }
 
-  # Deploys the upstream sinaqa/keyvault-acmebot release package. Egress from
-  # this subnet to the public internet is unrestricted by these NSGs (only
-  # inbound is locked down), so pulling the package at deploy time works fine
-  # even with public_network_access_enabled = false on this Function App
-  # itself (that setting controls inbound HTTP access, not outbound fetches).
+  # Runs the upstream Acmebot package (github.com/polymind-inc/acmebot,
+  # formerly shibayan/keyvault-acmebot) straight from the URL in
+  # var.acmebot_package_url. App Service downloads the zip on every cold
+  # start and does not verify a checksum, so the publisher of that URL
+  # decides what code runs with this app's identity. The default pins a
+  # versioned v4 package instead of latest.zip; see README for hosting your
+  # own copy. Egress from the integration subnet is not restricted by this
+  # module, which is why the download works with public network access off
+  # (that setting controls inbound access only).
   app_settings = {
-    "WEBSITE_RUN_FROM_PACKAGE"                 = "https://stacmebotprod.blob.core.windows.net/keyvault-acmebot/v4/latest.zip"
+    "WEBSITE_RUN_FROM_PACKAGE"                 = var.acmebot_package_url
     "MICROSOFT_PROVIDER_AUTHENTICATION_SECRET" = azuread_application_password.acmebot.value
     "WEBSITE_VNET_ROUTE_ALL"                   = "1"
     "WEBSITE_DNS_SERVER"                       = "168.63.129.16" # Azure DNS
@@ -308,7 +316,7 @@ resource "azurerm_private_endpoint" "func_pe" {
 }
 
 ## ===========================================================
-## RBAC Role Assignments (Zero-Trust Identity)
+## RBAC Role Assignments (Managed Identity)
 ## ===========================================================
 
 resource "azurerm_role_assignment" "acmebot_dns" {
@@ -330,4 +338,40 @@ resource "azurerm_private_dns_zone_virtual_network_link" "links" {
   private_dns_zone_name = split("/", each.value)[8]
   virtual_network_id    = data.azurerm_virtual_network.vnet.id
   registration_enabled  = false
+}
+
+## ===========================================================
+## Logging (opt-in)
+## ===========================================================
+
+resource "azurerm_monitor_diagnostic_setting" "kv" {
+  count = var.log_analytics_workspace_id == null ? 0 : 1
+
+  name                       = "diag-acmebot-kv"
+  target_resource_id         = azurerm_key_vault.acmebot_kv.id
+  log_analytics_workspace_id = var.log_analytics_workspace_id
+
+  enabled_log {
+    category = "AuditEvent"
+  }
+
+  metric {
+    category = "AllMetrics"
+  }
+}
+
+resource "azurerm_monitor_diagnostic_setting" "func" {
+  count = var.log_analytics_workspace_id == null ? 0 : 1
+
+  name                       = "diag-acmebot-func"
+  target_resource_id         = azurerm_windows_function_app.acmebot.id
+  log_analytics_workspace_id = var.log_analytics_workspace_id
+
+  enabled_log {
+    category = "FunctionAppLogs"
+  }
+
+  metric {
+    category = "AllMetrics"
+  }
 }
